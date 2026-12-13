@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Aroga</string>
+    <string name="title_activity_main">Aroga</string>
+    <string name="package_name">com.aroga.app</string>
+    <string name="custom_url_scheme">com.aroga.app</string>
+</resources>

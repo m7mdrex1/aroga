@@ -1,0 +1,8 @@
+{
+  "appId": "com.aroga.app",
+  "appName": "Aroga",
+  "webDir": "www",
+  "plugins": {
+    "LocalNotifications": { "iconColor": "#2383E2" }
+  }
+}

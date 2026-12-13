@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<script src="platform.js"></script>
+<title>Aroga</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <!-- Sidebar / drawer -->
+  <aside id="sidebar">
+    <div class="side-head">
+      <div class="ws"><img class="ws-logo" src="icon.png" alt=""><b>Aroga</b></div>
+      <button class="icon-btn" id="closeSide" aria-label="Close navigation">✕</button>
+    </div>
+    <nav class="side-nav" aria-label="Workspace">
+      <button class="nav-item nav-search" data-view="search"></button>
+      <div class="side-label">Shortcuts <button class="mini-btn" id="editShortcuts" aria-label="Customize shortcuts"></button></div>
+      <div id="shortcuts"></div>
+    </nav>
+    <div class="side-pages">
+      <div class="side-section" id="favSection">
+        <div class="side-label">Favorites</div>
+        <div id="favTree"></div>
+      </div>
+      <div class="side-section">
+        <div class="side-label">Pages <button class="mini-btn" id="addRoot" aria-label="New page">＋</button></div>
+        <div id="tree"></div>
+      </div>
+    </div>
+    <div class="side-footer">
+      <button class="new-page-btn" id="addRoot2">＋ New page</button>
+      <nav class="side-utilities" aria-label="Workspace settings">
+        <button class="nav-item" data-view="settings"></button>
+        <button class="nav-item" data-view="trash"></button>
+      </nav>
+    </div>
+  </aside>
+  <div id="scrim"></div>
+
+  <!-- Main -->
+  <main id="main">
+    <header id="topbar">
+      <button class="icon-btn" id="openSide" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">☰</button>
+      <div id="crumbs"></div>
+      <button class="chip" id="pageSyncStatus" type="button" hidden></button>
+      <button class="icon-btn" id="undoBtn" aria-label="Undo" title="Undo (Ctrl+Z)">↶</button>
+      <button class="icon-btn" id="redoBtn" aria-label="Redo" title="Redo (Ctrl+Y)">↷</button>
+      <button class="icon-btn" id="pageMenuBtn" aria-label="Page options">⋯</button>
+    </header>
+    <div id="view"></div>
+  </main>
+
+  <button id="fab" aria-label="New page">＋</button>
+</div>
+
+<!-- Slash command menu -->
+<div id="slash" class="pop hidden" role="listbox" aria-label="Insert block"></div>
+<!-- Generic sheet (bottom sheet for menus/forms) -->
+<div id="sheetWrap" class="hidden"><div id="sheet" role="dialog" aria-modal="true" tabindex="-1"></div></div>
+<!-- Image viewer -->
+<div id="viewer" class="hidden"><img alt=""></div>
+<div id="toast" class="hidden"></div>
+<input type="file" id="fileInput" accept="image/*" hidden>
+<input type="file" id="importInput" accept="application/json" hidden>
+
+<script src="inbox-setup.js"></script>
+<script src="workspace-sync.js"></script>
+<script src="inbox.js"></script>
+<script src="updates.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

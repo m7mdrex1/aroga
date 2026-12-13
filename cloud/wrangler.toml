@@ -1,0 +1,30 @@
+name = "aroga-inbox"
+main = "src/index.js"
+compatibility_date = "2026-11-25"
+workers_dev = true
+
+[vars]
+STORAGE_CAP_BYTES = "9000000000"
+MAX_FILE_BYTES = "1000000000"
+RETENTION_DAYS = "30"
+ALLOWED_ORIGINS = "https://localhost,http://localhost,http://tauri.localhost,https://tauri.localhost,tauri://localhost"
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "aroga-inbox"
+
+[[durable_objects.bindings]]
+name = "INBOX"
+class_name = "Inbox"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Inbox"]
+
+[[ratelimits]]
+name = "INBOX_RATE"
+namespace_id = "19001"
+simple = { limit = 120, period = 60 }
+
+[triggers]
+crons = ["17 * * * *"]

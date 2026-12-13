@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Aroga",
+  "version": "1.10.4",
+  "identifier": "com.aroga.app",
+  "build": { "frontendDist": "../../app/www" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{
+      "label": "main",
+      "title": "Aroga",
+      "width": 1100,
+      "height": 780,
+      "minWidth": 360,
+      "minHeight": 420
+    }],
+    "security": { "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:* http://localhost:* https: wss: ws://127.0.0.1:* ws://localhost:*; object-src 'none'; base-uri 'none'; frame-src 'none'" }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico"],
+    "windows": { "nsis": { "installMode": "currentUser" } }
+  },
+  "plugins": {
+    "deep-link": { "desktop": { "schemes": ["aroga"] } },
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNFRDlGNEZCRjI4NDUwNTcKUldSWFVJVHkrL1RaUG9haGVGY0JOc1kvaS8wbGtBVG9MKzRSdmZzSUlMYndkUGp6NVhSUFc4MDgK",
+      "windows": { "installMode": "passive" }
+    }
+  }
+}
