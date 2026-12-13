@@ -31,6 +31,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - uses: android-actions/setup-android@v3
       - run: sdkmanager 'platforms;android-36'
       - run: node tools/prepare-inbox.mjs
       - run: npm ci
