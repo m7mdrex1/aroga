@@ -1099,6 +1099,60 @@
          (filter==='sent' && row.device===device) ||
          (filter==='photos' && fileMime(row).startsWith('image/')));
     }
+    const thumbnails=new Map(), thumbnailRows=new WeakMap(), thumbnailQueue=[];
+    let thumbnailLoads=0;
+    const thumbnailObserver=new IntersectionObserver(entries=>{
+      for(const entry of entries) {
+        if(!entry.isIntersecting) continue;
+        thumbnailObserver.unobserve(entry.target);
+        thumbnailQueue.push(entry.target);
+      }
+      loadThumbnails();
+    });
+    function loadThumbnails() {
+      while(thumbnailLoads<3 && thumbnailQueue.length) {
+        const slot=thumbnailQueue.shift();
+        const {row,using}=thumbnailRows.get(slot);
+        if(!slot.isConnected || using!==connection) continue;
+        const key=using.url+'/'+row.id;
+        const cached=thumbnails.get(key);
+        if(cached) {
+          showThumbnail(slot,cached);
+          continue;
+        }
+        thumbnailLoads++;
+        makeThumbnail(row,using).then(src=>{
+          thumbnails.set(key,src);
+          if(thumbnails.size>160) thumbnails.delete(thumbnails.keys().next().value);
+          if(slot.isConnected && using===connection) showThumbnail(slot,src);
+        }).catch(()=>{}).finally(()=>{
+          thumbnailLoads--;
+          loadThumbnails();
+        });
+      }
+    }
+    function showThumbnail(slot,src) {
+      const image=document.createElement('img');
+      image.alt='';
+      image.src=src;
+      slot.replaceChildren(image);
+    }
+    async function makeThumbnail(row,using) {
+      const signal=AbortSignal.timeout(20000);
+      const {url}=await api('/items/'+row.id+'/link',{method:'POST',using,signal});
+      const response=await fetch(url,{cache:'no-store',redirect:'error',signal});
+      if(!response.ok) throw new Error('Thumbnail unavailable');
+      const blob=await response.blob();
+      if(blob.size!==row.size || blob.size>PREVIEW_LIMIT) throw new Error('Invalid thumbnail source');
+      const image=await createImageBitmap(blob.slice(0,blob.size,fileMime(row)));
+      try {
+        const canvas=document.createElement('canvas');
+        canvas.width=canvas.height=80;
+        const side=Math.min(image.width,image.height);
+        canvas.getContext('2d').drawImage(image,(image.width-side)/2,(image.height-side)/2,side,side,0,0,80,80);
+        return canvas.toDataURL('image/webp',0.78);
+      } finally { image.close(); }
+    }
     function drawLibrary() {
       const rows=[...new Map([...items,...older].map(row=>[row.id,row])).values()];
       library.hidden=!connection;
@@ -1114,6 +1168,8 @@
       const signature=JSON.stringify([rows,next,query,filter,!!usage,!!failure,selecting,[...selected.keys()]]);
       if(signature===renderedLibrary) return;
       renderedLibrary=signature;
+      thumbnailObserver.disconnect();
+      thumbnailQueue.length=0;
       matches.replaceChildren();
       const displayed=rows.filter(matchesFilter);
       let previousDay;
@@ -1129,6 +1185,12 @@
           <small>${row.device==='phone'?'From phone':'From PC'} · ${bytes(row.size)} · ${new Date(row.created).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}</small></span></button>
           <button class="utility-icon" aria-label="Item options for ${esc(row.name)}">${icon('more')}</button></div>`);
         const main=item.querySelector('.inbox-item-main');
+        if(photo && row.size<=PREVIEW_LIMIT) {
+          const slot=main.querySelector('.nav-icon');
+          slot.classList.add('inbox-thumbnail');
+          thumbnailRows.set(slot,{row,using:connection});
+          thumbnailObserver.observe(slot);
+        }
         if(platform.desktop) {
           bindSelection(main,row);
           item.querySelector('.utility-icon').hidden=selecting;
