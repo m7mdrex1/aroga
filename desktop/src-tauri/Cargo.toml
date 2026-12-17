@@ -1,6 +1,6 @@
 [package]
 name = "aroga"
-version = "1.10.5"
+version = "1.10.6"
 edition = "2021"
 
 [build-dependencies]
@@ -27,3 +27,4 @@ uuid = { version = "1", features = ["v4"] }
 zip = { version = "4", default-features = false, features = ["deflate"] }
 windows = { version = "0.61", features = ["Data_Xml_Dom", "UI_Notifications", "Win32_Media_Audio", "Win32_System_Memory", "Win32_Security_Cryptography"] }
 tauri-plugin-updater = "2"
+drag = "2.2.0"

@@ -237,11 +237,8 @@ public class InboxPlugin extends Plugin {
         Intent data = result.getData();
         String kind = call.getString("kind","file");
         transfers.execute(() -> {
-            try {
-                JSArray list = new JSArray();
-                for (Uri uri : uris(data)) list.put(stage(uri,kind));
-                call.resolve(new JSObject().put("value",list));
-            } catch (Exception e) { call.reject(e.getMessage(),e); }
+            publishFiles(uris(data),kind);
+            call.resolve(new JSObject().put("value",new JSArray()));
         });
     }
 
@@ -265,15 +262,21 @@ public class InboxPlugin extends Plugin {
         String type = intent.getType();
         intent.setAction(Intent.ACTION_MAIN);
         transfers.execute(() -> {
-            JSArray items = new JSArray();
-            for (Uri uri : paths) {
-                try { items.put(stage(uri,type != null && type.startsWith("image/") ? "photo" : "file")); }
-                catch (Exception e) { notifyListeners("inboxError",new JSObject().put("message","Could not add a shared file"),true); }
-            }
-            if (items.length() > 0 || text != null) {
-                notifyListeners("inboxShared",new JSObject().put("items",items).put("text",text == null ? "" : text.toString()),true);
-            }
+            publishFiles(paths,type != null && type.startsWith("image/") ? "photo" : "file");
+            if (text != null) notifyListeners("inboxShared",new JSObject().put("text",text.toString()),true);
         });
+    }
+
+    private void publishFiles(List<Uri> paths,String kind) {
+        for (Uri uri : paths) {
+            try {
+                JSArray items = new JSArray();
+                items.put(stage(uri,kind));
+                notifyListeners("inboxShared",new JSObject().put("items",items),true);
+            } catch (Exception e) {
+                notifyListeners("inboxError",new JSObject().put("message","Could not prepare a file: "+e.getMessage()),true);
+            }
+        }
     }
 
     private String clean(String raw) {

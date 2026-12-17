@@ -980,20 +980,120 @@
       }
       drawLibrary();
     }
+    const selected=new Map();
+    let selecting=false, batch, bar;
+    function resetSelection() {
+      selecting=false;
+      selected.clear();
+      batch=null;
+    }
+    function toggle(row) {
+      selecting=true;
+      batch=null;
+      if(selected.has(row.id)) selected.delete(row.id);
+      else selected.set(row.id,row);
+      drawLibrary();
+    }
+    async function prepareSelection() {
+      const using=connection, pending=[...selected.values()];
+      const current={id:crypto.randomUUID(),done:0,count:pending.length};
+      batch=current;
+      drawSelection();
+      async function worker() {
+        while(pending.length && batch===current && using===connection) {
+          const row=pending.shift();
+          const {url}=await api('/items/'+row.id+'/link',{method:'POST',using,signal:AbortSignal.timeout(15000)});
+          if(batch!==current || using!==connection) return;
+          const name=row.kind==='text'?row.name.slice(0,120)+'.txt':row.name;
+          await native('inboxDownload',{url,name,mode:'drag',batch:current.id});
+          current.done++;
+          if(batch===current) drawSelection();
+        }
+      }
+      try { await Promise.all(Array.from({length:4},worker)); }
+      catch(err) {
+        if(batch===current) { batch=null; drawSelection(); report(err); }
+      }
+    }
+    function beginDrag() {
+      if(batch && batch.done===batch.count)
+        native('inboxDrag',{batch:batch.id,count:batch.count}).catch(report);
+    }
+    function bindSelection(button,row) {
+      let timer,start;
+      button.onpointerdown=e=>{
+        if(e.button!==0) return;
+        start=e;
+        timer=setTimeout(()=>{ start=null; toggle(row); },450);
+      };
+      const stop=()=>{ clearTimeout(timer); start=null; };
+      button.onpointerup=button.onpointerleave=button.onpointercancel=stop;
+      button.onpointermove=e=>{
+        if(!start || Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)<6) return;
+        stop();
+        if(e.buttons===1 && selected.has(row.id)) beginDrag();
+      };
+      button.onclick=e=>selecting || e.ctrlKey ? toggle(row) : preview(row);
+      if(selecting) {
+        button.setAttribute('aria-pressed',String(selected.has(row.id)));
+        button.querySelector('.nav-icon').textContent=selected.has(row.id)?'☑':'☐';
+      }
+    }
+    function drawSelection() {
+      bar.hidden=!selecting;
+      if(!selecting) return;
+      const [all,prepare,drag,cancel]=bar.querySelectorAll('button');
+      bar.querySelector('strong').textContent=selected.size+' selected';
+      all.onclick=async()=>{
+        const using=connection;
+        all.disabled=true;
+        try {
+          while(next && selecting && using===connection) {
+            const cursor=next;
+            const result=await api('/items?'+new URLSearchParams(cursor),{using,signal:AbortSignal.timeout(15000)});
+            if(!selecting || using!==connection || cursor!==next) return;
+            older.push(...result.items); next=result.next;
+          }
+          if(!selecting || using!==connection) return;
+          batch=null;
+          for(const row of [...items,...older].filter(matchesFilter)) selected.set(row.id,row);
+          drawLibrary();
+        } catch(err) { report(err); }
+        finally {all.disabled=false;}
+      };
+      const ready=batch && batch.done===batch.count;
+      prepare.hidden=!!ready;
+      prepare.disabled=!selected.size || !!batch;
+      prepare.textContent=batch?'Preparing '+batch.done+' / '+batch.count:'Prepare for drag';
+      prepare.onclick=prepareSelection;
+      drag.hidden=!ready;
+      drag.onpointerdown=e=>{ if(e.button===0){e.preventDefault();beginDrag();} };
+      drag.onclick=()=>toast('Hold and drag this button into a Windows folder');
+      cancel.onclick=()=>{resetSelection();drawLibrary();};
+    }
+    function matchesFilter(row) {
+      return row.name.toLocaleLowerCase().includes(query) &&
+        (filter==='all' || (filter==='received' && row.device!==device) ||
+         (filter==='sent' && row.device===device) ||
+         (filter==='photos' && fileMime(row).startsWith('image/')));
+    }
     function drawLibrary() {
       const rows=[...new Map([...items,...older].map(row=>[row.id,row])).values()];
       library.hidden=!connection;
       const clear=library.querySelector('.inbox-clear-button');
       clear.hidden=!rows.length;
       clear.disabled=clearing;
-      const signature=JSON.stringify([rows,next,query,filter,!!usage,!!failure]);
+      if(platform.desktop) {
+        if(!connection) resetSelection();
+        drawSelection();
+        library.querySelector('[data-select]').hidden=selecting || !rows.length;
+        clear.hidden=selecting || !rows.length;
+      }
+      const signature=JSON.stringify([rows,next,query,filter,!!usage,!!failure,selecting,[...selected.keys()]]);
       if(signature===renderedLibrary) return;
       renderedLibrary=signature;
       matches.replaceChildren();
-      const displayed=rows.filter(row=>row.name.toLocaleLowerCase().includes(query) &&
-        (filter==='all' || (filter==='received' && row.device!==device) ||
-         (filter==='sent' && row.device===device) ||
-         (filter==='photos' && fileMime(row).startsWith('image/'))));
+      const displayed=rows.filter(matchesFilter);
       let previousDay;
       for (const row of displayed) {
         const day=new Date(row.created).toLocaleDateString(undefined,{dateStyle:'medium'});
@@ -1006,7 +1106,9 @@
         const item=h(`<div class="inbox-row inbox-item"><button class="inbox-item-main"><span class="nav-icon">${icon(iconName)}</span><span class="college-label"><strong>${esc(row.name)}</strong>
           <small>${row.device==='phone'?'From phone':'From PC'} · ${bytes(row.size)} · ${new Date(row.created).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}</small></span></button>
           <button class="utility-icon" aria-label="Item options for ${esc(row.name)}">${icon('more')}</button></div>`);
-        item.querySelector('.inbox-item-main').onclick=()=>preview(row);
+        const main=item.querySelector('.inbox-item-main');
+        if(platform.desktop) bindSelection(main,row);
+        else main.onclick=()=>preview(row);
         item.querySelector('.utility-icon').onclick=()=>{
           const box=h(`<div class="action-menu"><h3>${esc(row.name)}</h3></div>`);
           const run=mode=>()=>{closeSheet();download(row,mode);};
@@ -1081,7 +1183,16 @@
         drawLibrary();
       });
       matches=h('<div></div>');renderedLibrary=null;
-      library.append(filters,matches);
+      library.append(filters);
+      resetSelection();
+      if(platform.desktop) {
+        const select=h('<button class="chip" data-select>Select</button>');
+        clear.before(select);
+        select.onclick=()=>{selecting=true;drawLibrary();};
+        bar=h('<div class="inbox-selection"><strong aria-live="polite"></strong><button class="chip">Select all</button><button class="btn primary">Prepare for drag</button><button class="btn primary" data-drag hidden>Drag to folder</button><button class="chip">Cancel</button></div>');
+        library.append(bar);
+      }
+      library.append(matches);
       root.append(controls,content,library); view.replaceChildren(root); draw(); resumePoll(true); startEvents();
     }
     async function init() {
@@ -1091,7 +1202,7 @@
       if (!connection?.token) connection=null;
       await platform.onCloudflareCallback(value=>acceptCloudflareCallback?.(value));
       platform.onInboxSource(async ({items,text})=>{
-        try { for (const row of items || []) await enqueue(row).catch(report); if (text) await enqueueText(text); onOpen(); }
+        try { for (const row of items || []) await enqueue(row).catch(report); if (text) await enqueueText(text); if (!root?.isConnected) onOpen(); }
         catch (err) { report(err); }
       },report);
       platform.onInboxOpen(onOpen);

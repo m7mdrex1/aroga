@@ -714,3 +714,9 @@ input,textarea,select,.search-box{transition:border-color .18s var(--ease),box-s
   .week-days{gap:2px;padding-inline:5px}
   .panel-head,.college-day-heading{padding-inline:9px}
 }
+.inbox-selection{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;background:var(--bg);border-bottom:1px solid var(--line)}
+.inbox-selection strong{margin-right:auto;font-size:14px}
+.inbox-selection [data-drag]{cursor:grab;touch-action:none}
+.inbox-selection[hidden],.inbox-selection [hidden],.inbox-clear-button[hidden]{display:none}
+.inbox-item-main[aria-pressed=true]{color:var(--action-ink);background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:8px;cursor:grab}
+.inbox-item-main[aria-pressed] .nav-icon{font-size:21px}

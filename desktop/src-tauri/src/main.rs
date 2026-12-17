@@ -435,6 +435,21 @@ fn main() {
                 .timeout(std::time::Duration::from_secs(12))
                 .redirect(reqwest::redirect::Policy::none())
                 .build()?;
+            // Explorer may still be copying files immediately after the drop.
+            if let Ok(entries) = fs::read_dir(dir.join("inbox").join("drag")) {
+                for entry in entries.flatten() {
+                    let age = entry
+                        .metadata()
+                        .and_then(|m| m.modified())
+                        .ok()
+                        .and_then(|time| time.elapsed().ok());
+                    if age.is_some_and(|d| d.as_secs() > 86400)
+                        && uuid::Uuid::parse_str(&entry.file_name().to_string_lossy()).is_ok()
+                    {
+                        let _ = fs::remove_dir_all(entry.path());
+                    }
+                }
+            }
             app.manage(Desktop {
                 settings: Mutex::new(read(&dir.join("desktop.json"))),
                 reminders: Mutex::new(read(&dir.join("reminders.json"))),

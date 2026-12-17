@@ -1,6 +1,6 @@
 {
   "name": "aroga",
-  "version": "1.10.5",
+  "version": "1.10.6",
   "private": true,
   "description": "Aroga - a simple organizer for notes, pages and tasks",
   "scripts": {

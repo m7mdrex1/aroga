@@ -274,6 +274,13 @@ pub fn dropped(app: AppHandle, paths: Vec<PathBuf>) {
     });
 }
 
+fn drag_dir(app: &AppHandle, payload: &Value) -> Result<PathBuf> {
+    let batch = id(value(payload, "batch")?)?;
+    let dir = directory(app)?.join("drag").join(batch);
+    fs::create_dir_all(&dir).map_err(message)?;
+    Ok(dir)
+}
+
 async fn download(app: AppHandle, payload: Value) -> Result<Value> {
     let url = endpoint(value(&payload, "url")?)?;
     let configured = endpoint(value(
@@ -285,11 +292,17 @@ async fn download(app: AppHandle, payload: Value) -> Result<Value> {
     }
     let name = filename(value(&payload, "name")?);
     let mode = value(&payload, "mode")?.to_owned();
+    let batch = if mode == "drag" {
+        Some(drag_dir(&app, &payload)?)
+    } else {
+        None
+    };
     let dialog = app.clone();
     let name_for_picker = name.clone();
     let mode_for_picker = mode.clone();
     let path = tauri::async_runtime::spawn_blocking(move || -> Result<Option<PathBuf>> {
         match mode_for_picker.as_str() {
+            "drag" => Ok(batch.map(|dir| dir.join(name_for_picker))),
             "save" => dialog
                 .dialog()
                 .file()
@@ -366,7 +379,21 @@ async fn download(app: AppHandle, payload: Value) -> Result<Value> {
         if received != size {
             return Err("Download is incomplete".into());
         }
-        if mode == "extract" {
+        if mode == "drag" {
+            // Keep distinct files even when the source names collide on Windows.
+            let mut dest = path.clone();
+            let mut index = 1;
+            loop {
+                match fs::hard_link(&temp, &dest) {
+                    Ok(()) => break,
+                    Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                        index += 1;
+                        dest = path.with_file_name(format!("{index}-{name}"));
+                    }
+                    Err(e) => return Err(message(e)),
+                }
+            }
+        } else if mode == "extract" {
             unzip(&temp, &path)?;
         } else {
             let local_temp = path.with_file_name(format!(".aroga-{}.part", uuid::Uuid::new_v4()));
@@ -479,10 +506,43 @@ pub async fn run(app: AppHandle, action: String, payload: Value) -> Result<Value
                     .unwrap_or_default(),
                 _ => dialog.blocking_pick_files().unwrap_or_default(),
             };
-            Ok(json!(paths
-                .into_iter()
-                .map(|path| stage(&app, path.into_path().map_err(message)?, kind == "photo"))
-                .collect::<Result<Vec<_>>>()?))
+            for path in paths {
+                match path
+                    .into_path()
+                    .map_err(message)
+                    .and_then(|path| stage(&app, path, kind == "photo"))
+                {
+                    Ok(source) => app.emit("aroga-inbox-source", source).map_err(message)?,
+                    Err(error) => app.emit("aroga-inbox-error", error).map_err(message)?,
+                }
+            }
+            Ok(json!([]))
+        }
+        "inboxDrag" => {
+            let folder = drag_dir(&app, &payload)?;
+            let paths = fs::read_dir(folder)
+                .map_err(message)?
+                .map(|entry| entry.map(|e| e.path()).map_err(message))
+                .collect::<Result<Vec<_>>>()?;
+            if paths.is_empty() || Some(paths.len() as u64) != payload["count"].as_u64() {
+                return Err("Prepare the selection again".into());
+            }
+            let window = app.get_webview_window("main").ok_or("Window unavailable")?;
+            let (tx, rx) = std::sync::mpsc::channel();
+            app.run_on_main_thread(move || {
+                let result = drag::start_drag(
+                    &window,
+                    drag::DragItem::Files(paths),
+                    drag::Image::Raw(include_bytes!("../../../app/www/icon.png").to_vec()),
+                    |_, _| {},
+                    drag::Options::default(),
+                )
+                .map_err(message);
+                let _ = tx.send(result);
+            })
+            .map_err(message)?;
+            rx.recv().map_err(message)??;
+            Ok(Value::Null)
         }
         "inboxRead" => {
             let name = id(value(&payload, "id")?)?;

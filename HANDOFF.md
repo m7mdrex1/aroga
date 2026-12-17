@@ -4,7 +4,7 @@ Architecture, behavior and release history for Aroga contributors.
 
 ## What it is
 **Aroga** is a personal organizer for **Android and Windows**.
-Current version: **v1.10.5** (2026-12-17), Android build **35**.
+Current version: **v1.10.6** (2026-12-17), Android build **36**.
 
 v1.6.0 adds per-row options while editing, daily task history under To-do Today, and /movie poster lookup with personal ratings.
 
@@ -39,7 +39,7 @@ aroga/
 ├── desktop\          ← Tauri 2 and Rust. Packages app\www directly
 ├── cloud\            ← Wrangler configuration, private R2 Inbox Worker and tests
 ├── archive\          ← previous releases, source snapshots and retired files
-└── releases\v1.10.5\  ← Android APK and signed Windows setup executable
+└── releases\v1.10.6\  ← Android APK and signed Windows setup executable
 ```
 
 Local snapshots and installers are ignored by Git. Public installers are available on the [releases channel](https://github.com/m7mdrex1/aroga-releases/releases).
@@ -86,7 +86,7 @@ Local snapshots and installers are ignored by Git. Public installers are availab
 - Helper scripts are in `tools\` (see `tools\README.md`). Phone tools use ADB from the Android SDK's `platform-tools` directory.
 - **Preview on PC**: `tools\preview-on-pc.bat` → http://localhost:5173 (reminders don't fire in browser except while the tab is open).
 - **Build a new APK**: `tools\build-apk.bat 1.0.2` → `releases\v1.0.2\Aroga-v1.0.2.apk`.
-- **Build Windows installer**: `tools\build-desktop.bat` → `releases\v1.10.5\Aroga-Setup-v1.10.5.exe`. Requires Rust MSVC, C++ Build Tools, Windows SDK, Node and WebView2.
+- **Build Windows installer**: `tools\build-desktop.bat` → `releases\v1.10.6\Aroga-Setup-v1.10.6.exe`. Requires Rust MSVC, C++ Build Tools, Windows SDK, Node and WebView2.
 - **Publish app updates**: follow [the release workflow](tools/README.md#publishing-app-updates). Install v1.9.3 in place once on older installations to get the in-app updater.
 - **Inbox deployment and tests**: see [cloud/README.md](cloud/README.md). See [the manual checklist](tools/MANUAL-TESTS.ar.md) for the installed apps.
 - **Install on phone**: `tools\install-on-phone.bat` (USB debugging on, or `tools\wifi-connect.bat` first).
@@ -107,6 +107,7 @@ Copy the APK to the phone (USB, Google Drive, Telegram…), open it, allow "Inst
 Black rounded square (#191919), white "A", blue (#2383E2) check mark — the owner's chosen identity, **don't change it without asking**. Black dark theme, blue accent. The UI color codes are slightly different from Notion's exact values (they look the same). See LEGAL-CHECK.md.
 
 ## Changelog
+- **v1.10.6 (2026-12-17)** - Queue files as each becomes available and drag selected Inbox downloads into Windows folders.
 - **v1.10.5 (2026-12-17)** - Upload Inbox batches concurrently and retry interrupted files independently.
 - **v1.10.4 (2026-12-12)** - Detect writing direction automatically in page titles, notes, and tasks so mixed Arabic and English text reads in order.
 - **v1.10.3 (2026-12-12)** - Keep multiline pasted text inside its editor block.
