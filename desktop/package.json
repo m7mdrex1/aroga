@@ -1,6 +1,6 @@
 {
   "name": "aroga-desktop",
-  "version": "1.10.6",
+  "version": "1.10.7",
   "private": true,
   "scripts": { "tauri": "tauri", "build": "tauri build" },
   "devDependencies": { "@tauri-apps/cli": "^2.0.0" }

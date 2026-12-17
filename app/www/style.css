@@ -714,9 +714,19 @@ input,textarea,select,.search-box{transition:border-color .18s var(--ease),box-s
   .week-days{gap:2px;padding-inline:5px}
   .panel-head,.college-day-heading{padding-inline:9px}
 }
-.inbox-selection{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;background:var(--bg);border-bottom:1px solid var(--line)}
+.inbox-page .utility-panel.selecting{overflow:clip}
+.inbox-selection{position:sticky;top:51px;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 14px;background:var(--side);border-bottom:1px solid var(--line)}
 .inbox-selection strong{margin-right:auto;font-size:14px}
+.inbox-selection button{min-height:36px;font-size:13px}
 .inbox-selection [data-drag]{cursor:grab;touch-action:none}
-.inbox-selection[hidden],.inbox-selection [hidden],.inbox-clear-button[hidden]{display:none}
-.inbox-item-main[aria-pressed=true]{color:var(--action-ink);background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:8px;cursor:grab}
-.inbox-item-main[aria-pressed] .nav-icon{font-size:21px}
+.inbox-selection button:disabled{opacity:.55}
+.selecting .inbox-item{padding:0 8px;border:0}
+.selecting .inbox-item-main{gap:12px;padding:10px 12px;margin:3px 0;border-radius:9px;border:1px solid transparent;user-select:none}
+.selecting .inbox-item-main:hover{background:var(--hover)}
+.selecting .inbox-item-main[aria-pressed=true]{background:var(--accent-bg);border-color:color-mix(in srgb,var(--accent) 32%,transparent)}
+.selecting .inbox-item-main strong{color:var(--text);line-height:1.45}
+.selecting .inbox-item-main small{margin-top:3px;line-height:1.4}
+.selecting .nav-icon{background:transparent;color:var(--action-ink)}
+.inbox-check{display:grid;place-items:center;width:18px;height:18px;border:1.5px solid var(--secondary);border-radius:5px;flex:none}
+[aria-pressed=true] .inbox-check{background:#176abe;border-color:#176abe}
+[aria-pressed=true] .inbox-check:after{content:"";width:5px;height:9px;border:solid white;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}

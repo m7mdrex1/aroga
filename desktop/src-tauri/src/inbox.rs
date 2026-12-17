@@ -518,7 +518,7 @@ pub async fn run(app: AppHandle, action: String, payload: Value) -> Result<Value
             }
             Ok(json!([]))
         }
-        "inboxDrag" => {
+        "inboxDrag" | "inboxSaveSelection" => {
             let folder = drag_dir(&app, &payload)?;
             let paths = fs::read_dir(folder)
                 .map_err(message)?
@@ -526,6 +526,37 @@ pub async fn run(app: AppHandle, action: String, payload: Value) -> Result<Value
                 .collect::<Result<Vec<_>>>()?;
             if paths.is_empty() || Some(paths.len() as u64) != payload["count"].as_u64() {
                 return Err("Prepare the selection again".into());
+            }
+            if action == "inboxSaveSelection" {
+                let Some(folder) = app.dialog().file().blocking_pick_folder() else {
+                    return Ok(Value::Null);
+                };
+                let destination = folder.into_path().map_err(message)?;
+                let mut saved = 0;
+                for path in paths {
+                    let name = path.file_name().ok_or("Invalid file name")?;
+                    let mut target = destination.join(name);
+                    let mut index = 1;
+                    let mut input = File::open(&path).map_err(message)?;
+                    let mut output = loop {
+                        match File::create_new(&target) {
+                            Ok(file) => break file,
+                            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                                index += 1;
+                                target =
+                                    destination.join(format!("{index}-{}", name.to_string_lossy()));
+                            }
+                            Err(e) => return Err(format!("Saved {saved} files. {e}")),
+                        }
+                    };
+                    if let Err(e) = io::copy(&mut input, &mut output).and_then(|_| output.flush()) {
+                        drop(output);
+                        let _ = fs::remove_file(target);
+                        return Err(format!("Saved {saved} files. {e}"));
+                    }
+                    saved += 1;
+                }
+                return Ok(json!(saved));
             }
             let window = app.get_webview_window("main").ok_or("Window unavailable")?;
             let (tx, rx) = std::sync::mpsc::channel();

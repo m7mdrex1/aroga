@@ -17,7 +17,7 @@
     return Uint8Array.fromBase64 ? Uint8Array.fromBase64(encoded) : Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
   }
   const PAIRING_CODE = /^([a-z0-9][a-z0-9-]{0,62}\.[a-z0-9][a-z0-9-]{0,62}\.workers\.dev)\/([A-Za-z0-9_-]{22})$/;
-  const bytes = n => n >= 1e9 ? (n/1e9).toFixed(2)+' GB' : n >= 1e6 ? (n/1e6).toFixed(1)+' MB' : n+' B';
+  const bytes = n => n >= 1e9 ? (n/1e9).toFixed(2)+' GB' : n >= 1e6 ? (n/1e6).toFixed(1)+' MB' : n >= 1000 ? (n/1000).toFixed(1)+' KB' : n+' B';
   async function drawPairingQr(canvas,value) {
     const {default:{QrCode}} = await import('./vendor/nayuki-qrcode-1.8.0.mjs');
     const qr = QrCode.encodeText(value,QrCode.Ecc.MEDIUM);
@@ -994,7 +994,7 @@
       else selected.set(row.id,row);
       drawLibrary();
     }
-    async function prepareSelection() {
+    async function prepareSelection(save=false) {
       const using=connection, pending=[...selected.values()];
       const current={id:crypto.randomUUID(),done:0,count:pending.length};
       batch=current;
@@ -1010,10 +1010,28 @@
           if(batch===current) drawSelection();
         }
       }
-      try { await Promise.all(Array.from({length:4},worker)); }
+      try {
+        await Promise.all(Array.from({length:4},worker));
+        if(save && batch===current && using===connection) await saveSelection();
+      }
       catch(err) {
         if(batch===current) { batch=null; drawSelection(); report(err); }
       }
+    }
+    async function saveSelection() {
+      if(!batch) return prepareSelection(true);
+      const current=batch;
+      if(current.saving || current.done!==current.count) return;
+      current.saving=true;
+      drawSelection();
+      try {
+        const count=await native('inboxSaveSelection',{batch:current.id,count:current.count});
+        if(count) {
+          toast('Saved '+count+(count===1?' file':' files'));
+          if(batch===current) {resetSelection();drawLibrary();}
+        }
+      } catch(err) { report(err); }
+      finally { current.saving=false; if(batch===current) drawSelection(); }
     }
     function beginDrag() {
       if(batch && batch.done===batch.count)
@@ -1036,13 +1054,14 @@
       button.onclick=e=>selecting || e.ctrlKey ? toggle(row) : preview(row);
       if(selecting) {
         button.setAttribute('aria-pressed',String(selected.has(row.id)));
-        button.querySelector('.nav-icon').textContent=selected.has(row.id)?'☑':'☐';
+        button.prepend(h('<span class="inbox-check" aria-hidden="true"></span>'));
       }
     }
     function drawSelection() {
       bar.hidden=!selecting;
+      library.classList.toggle('selecting',selecting);
       if(!selecting) return;
-      const [all,prepare,drag,cancel]=bar.querySelectorAll('button');
+      const [all,save,prepare,drag,cancel]=bar.querySelectorAll('button');
       bar.querySelector('strong').textContent=selected.size+' selected';
       all.onclick=async()=>{
         const using=connection;
@@ -1065,7 +1084,10 @@
       prepare.hidden=!!ready;
       prepare.disabled=!selected.size || !!batch;
       prepare.textContent=batch?'Preparing '+batch.done+' / '+batch.count:'Prepare for drag';
-      prepare.onclick=prepareSelection;
+      prepare.onclick=()=>prepareSelection();
+      save.disabled=!selected.size || !!batch && (!ready || batch.saving);
+      save.textContent=batch?.saving?'Saving…':'Save to folder…';
+      save.onclick=saveSelection;
       drag.hidden=!ready;
       drag.onpointerdown=e=>{ if(e.button===0){e.preventDefault();beginDrag();} };
       drag.onclick=()=>toast('Hold and drag this button into a Windows folder');
@@ -1107,7 +1129,10 @@
           <small>${row.device==='phone'?'From phone':'From PC'} · ${bytes(row.size)} · ${new Date(row.created).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}</small></span></button>
           <button class="utility-icon" aria-label="Item options for ${esc(row.name)}">${icon('more')}</button></div>`);
         const main=item.querySelector('.inbox-item-main');
-        if(platform.desktop) bindSelection(main,row);
+        if(platform.desktop) {
+          bindSelection(main,row);
+          item.querySelector('.utility-icon').hidden=selecting;
+        }
         else main.onclick=()=>preview(row);
         item.querySelector('.utility-icon').onclick=()=>{
           const box=h(`<div class="action-menu"><h3>${esc(row.name)}</h3></div>`);
@@ -1189,7 +1214,7 @@
         const select=h('<button class="chip" data-select>Select</button>');
         clear.before(select);
         select.onclick=()=>{selecting=true;drawLibrary();};
-        bar=h('<div class="inbox-selection"><strong aria-live="polite"></strong><button class="chip">Select all</button><button class="btn primary">Prepare for drag</button><button class="btn primary" data-drag hidden>Drag to folder</button><button class="chip">Cancel</button></div>');
+        bar=h('<div class="inbox-selection"><strong aria-live="polite"></strong><button class="chip">Select all</button><button class="btn primary">Save to folder…</button><button class="chip">Prepare for drag</button><button class="btn primary" data-drag hidden>Drag to folder</button><button class="chip">Cancel</button></div>');
         library.append(bar);
       }
       library.append(matches);
