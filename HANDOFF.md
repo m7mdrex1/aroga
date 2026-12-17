@@ -4,7 +4,7 @@ Architecture, behavior and release history for Aroga contributors.
 
 ## What it is
 **Aroga** is a personal organizer for **Android and Windows**.
-Current version: **v1.10.9** (2026-12-17), Android build **39**.
+Current version: **v1.10.10** (2026-12-18), Android build **40**.
 
 v1.6.0 adds per-row options while editing, daily task history under To-do Today, and /movie poster lookup with personal ratings.
 
@@ -39,7 +39,7 @@ aroga/
 ├── desktop\          ← Tauri 2 and Rust. Packages app\www directly
 ├── cloud\            ← Wrangler configuration, private R2 Inbox Worker and tests
 ├── archive\          ← previous releases, source snapshots and retired files
-└── releases\v1.10.9\  ← Android APK and signed Windows setup executable
+└── releases\v1.10.10\  ← Android APK and signed Windows setup executable
 ```
 
 Local snapshots and installers are ignored by Git. Public installers are available on the [releases channel](https://github.com/m7mdrex1/aroga-releases/releases).
@@ -75,7 +75,7 @@ Local snapshots and installers are ignored by Git. Public installers are availab
 - **College blocks (v1.3)**: `/grades` (also /degree, /marks, /درجات) adds a course card (`gradesCard`): course name, letter grade, a ring with % so far, earned/possible points, a stacked bar of the grade split, one row per exam (tap to enter a mark), and a 🎯 line: "To get A you need X of the remaining Y points". Data: `b.course`, `b.items[{name, score, max}]`, `b.target`. Presets: Quiz 10/Mid 30/Quiz 10/Final 50, etc. Letter scale A+ 95, A 90, B+ 85, B 80, C+ 75, C 70, D+ 65, D 60. `/score` adds a small inline rating pill right after the text (`b.rating = {v, max}`, `ratingPill`, `ratingSheet`), e.g. "Today's mood ● 9/10"; it works on any text block (⋮ → Add score). The course card is now simple and editable inline (`gradesCard`): type names, marks and max directly; × removes a row; ⋯ toggles %, letter and the target line, and sets the color, grade scale and template. `/scorecard` adds the old big result card (`scoreCard`) with a ring %, "9 out of 10", a color band and a letter. Data: `b.scoreTitle`, `b.score`, `b.max`. Slash search supports Arabic letters.
 - Android back button closes popups → goes back → minimizes.
 - Windows keeps reminders running while in the system tray. The Rust scheduler handles repeat dates and catches up after the process resumes. Windows system notification settings and sound volume apply. Settings include close to tray, launch with Windows and a local WAV alarm.
-- Inbox sends files, folders, photos and text. It resumes interrupted multipart uploads, supports Android sharing and Windows file drops, and polls every 5–10 seconds while visible. A 9 GB cap reserves space for in-progress transfers. Items expire after 30 days by default. The in-app setup provisions the Worker and private R2 bucket. Windows shows a QR code containing the five-minute, single-use pairing code. The Android scanner fills the pairing field locally. Manual entry is also available. Google Play services may download the scanner module on first use.
+- Inbox sends files, folders, photos and text. It resumes interrupted multipart uploads, supports Android sharing and Windows file drops, and polls every 5–10 seconds while visible. A 9 GB cap reserves space for in-progress transfers. Items expire after 30 days by default. The in-app setup provisions the Worker and private R2 bucket. Windows shows a private QR code with a five-minute, single-use pairing code. Scanning it connects Android automatically and restores the shared workspace if Page sync is active and has synced on Windows. Manual pairing is also available. Google Play services may download the scanner module on first use.
 - Tap an Inbox item to view images and PDFs up to 32 MiB or to see the actions for other files. Android supports Save to Gallery through MediaStore on Android 10 or newer, with the system file picker on earlier versions. PDF.js 6.5.438 and its preview resources are bundled locally.
 - **Settings → Page sync** shares pages, nested blocks, To-do Today and College between devices. Start from the device with the intended workspace, then use its sync key to join on the other device. Local edits survive offline and sync when the connection returns. Independent edits merge with a shared revision. When edits overlap, Aroga keeps a recovery copy in Version history. The top bar shows sync state and the last save time. Device settings and custom alarm files remain local.
 - A current Inbox Worker sends WebSocket signals when files arrive or pages change. Only events travel through the socket. The existing authenticated HTTP API transfers the data. Existing deployments can update the Worker code from Inbox settings using a temporary Cloudflare token. The Inbox list also has a manual Refresh action and polls while visible if the socket is unavailable.
@@ -86,7 +86,7 @@ Local snapshots and installers are ignored by Git. Public installers are availab
 - Helper scripts are in `tools\` (see `tools\README.md`). Phone tools use ADB from the Android SDK's `platform-tools` directory.
 - **Preview on PC**: `tools\preview-on-pc.bat` → http://localhost:5173 (reminders don't fire in browser except while the tab is open).
 - **Build a new APK**: `tools\build-apk.bat 1.0.2` → `releases\v1.0.2\Aroga-v1.0.2.apk`.
-- **Build Windows installer**: `tools\build-desktop.bat` → `releases\v1.10.9\Aroga-Setup-v1.10.7.exe`. Requires Rust MSVC, C++ Build Tools, Windows SDK, Node and WebView2.
+- **Build Windows installer**: `tools\build-desktop.bat` → `releases\v1.10.10\Aroga-Setup-v1.10.10.exe`. Requires Rust MSVC, C++ Build Tools, Windows SDK, Node and WebView2.
 - **Publish app updates**: follow [the release workflow](tools/README.md#publishing-app-updates). Install v1.9.3 in place once on older installations to get the in-app updater.
 - **Inbox deployment and tests**: see [cloud/README.md](cloud/README.md). See [the manual checklist](tools/MANUAL-TESTS.ar.md) for the installed apps.
 - **Install on phone**: `tools\install-on-phone.bat` (USB debugging on, or `tools\wifi-connect.bat` first).
@@ -107,6 +107,7 @@ Copy the APK to the phone (USB, Google Drive, Telegram…), open it, allow "Inst
 Black rounded square (#191919), white "A", blue (#2383E2) check mark — the owner's chosen identity, **don't change it without asking**. Black dark theme, blue accent. The UI color codes are slightly different from Notion's exact values (they look the same). See LEGAL-CHECK.md.
 
 ## Changelog
+- **v1.10.10 (2026-12-18)** - Scan one QR code to reconnect Inbox and restore synced pages.
 - **v1.10.9** - Open Inbox photo previews immediately from cached thumbnails and reuse recent downloads.
 - **v1.10.8** - Show thumbnails of photos directly in the Inbox list.
 - **v1.10.7 (2026-12-17)** - Improve Inbox selection and save multiple files to one Windows folder.

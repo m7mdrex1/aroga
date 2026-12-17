@@ -263,6 +263,7 @@
       init:()=>{ready=true;schedule();},changed:()=>schedule(950,false),refresh:()=>schedule(),
       lifecycle,configure,disable,resume,
       status:()=>state, settings:()=>meta,
+      pairingKey:url=>origin===url && meta?.enabled && meta.rev>0 ? meta.key : null,
       newKey:()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),byte=>byte.toString(16).padStart(2,'0')).join('')
     };
   };

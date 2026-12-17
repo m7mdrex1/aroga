@@ -51,6 +51,13 @@ const ICON_PATHS = {
 };
 const icon = name => `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS[name]}</svg>`;
 const inbox = window.createArogaInbox({platform,h,esc,toast,openSheet,closeSheet,heading:utilityHeading,icon,
+  getPairingKey:url=>pageSync.pairingKey(url),
+  restorePairedPages:async key=>{
+    const url=inbox.connection().url;
+    if(pageSync.pairingKey(url)===key) return false;
+    await pageSync.configure(key,'join');
+    return true;
+  },
   onOpen:()=>go({view:'inbox'}),onSettings:()=>openSettings('inbox'),onWorkspace:()=>pageSync.refresh(),
   onUpgrade:upgradeInboxWorker,settingsPanel,settingsAction});
 // toast('Saved') or toast('Deleted', [{ label: 'Undo', fn }]) — with buttons it stays a few seconds longer.
@@ -3002,7 +3009,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyThe
 
 const appUpdates=platform.updates && window.createArogaUpdates(platform.updates,saveNow);
 
-const AROGA_VERSION = '1.10.9';
+const AROGA_VERSION = '1.10.10';
 const SETTINGS_SECTIONS = [
   { id:'appearance', name:'Appearance & sidebar', icon:'appearance', detail:'Theme and shortcuts', group:'workspace', render:renderAppearanceSettings },
   { id:'inbox', name:'Inbox', icon:'archive', detail:'Connection, pairing and downloads', group:'workspace', render:body=>inbox.renderSettings(body) },

@@ -22,7 +22,7 @@ Install the Rust stable MSVC toolchain, Visual Studio C++ Build Tools with the W
 
 The build scripts package the Inbox Worker directly from `cloud/src/index.js`. The Inbox wizard starts on Windows and prompts the user to pair a phone after setup. To enable Cloudflare browser sign-in, set the registered public client ID in `AROGA_CLOUDFLARE_CLIENT_ID` before building. See [the Inbox deployment guide](../cloud/README.md) and [the installed-app checklist](MANUAL-TESTS.ar.md).
 
-In v1.9.6, open **Settings → Inbox → Connect your phone** on Windows to show the pairing QR code. On Android, open **Inbox → Connect → Scan QR code** and select **Pair device** after the scanner fills the code. The five-minute code can also be entered manually. Android uses the on-device Google Code Scanner from Google Play services.
+From v1.10.10, select **Inbox → Connect your phone** on Windows, then **Inbox → Scan QR code** on Android. After scanning, Aroga connects automatically and restores the shared workspace if Page sync has synced on Windows. Keep the QR private. The pairing code works once and expires after five minutes. Android uses the on-device Google Code Scanner from Google Play services.
 
 From v1.9.7, tap an Inbox item to preview an image or PDF, open it in another app, or save a copy. Android also offers **Save to Gallery** for pictures. These changes work with the existing Inbox Worker.
 

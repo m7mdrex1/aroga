@@ -12,8 +12,8 @@ android {
         applicationId "com.aroga.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 39
-        versionName "1.10.9"
+        versionCode 40
+        versionName "1.10.10"
         buildConfigField "String", "UPDATE_REPOSITORY", "\"${updateChannel.repository}\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

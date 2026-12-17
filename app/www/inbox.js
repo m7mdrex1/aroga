@@ -16,7 +16,7 @@
   function decodePart(encoded) {
     return Uint8Array.fromBase64 ? Uint8Array.fromBase64(encoded) : Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
   }
-  const PAIRING_CODE = /^([a-z0-9][a-z0-9-]{0,62}\.[a-z0-9][a-z0-9-]{0,62}\.workers\.dev)\/([A-Za-z0-9_-]{22})$/;
+  const PAIRING_CODE = /^([a-z0-9][a-z0-9-]{0,62}\.[a-z0-9][a-z0-9-]{0,62}\.workers\.dev)\/([A-Za-z0-9_-]{22})(?:#([a-f0-9]{64}))?$/;
   const bytes = n => n >= 1e9 ? (n/1e9).toFixed(2)+' GB' : n >= 1e6 ? (n/1e6).toFixed(1)+' MB' : n >= 1000 ? (n/1000).toFixed(1)+' KB' : n+' B';
   async function drawPairingQr(canvas,value) {
     const {default:{QrCode}} = await import('./vendor/nayuki-qrcode-1.8.0.mjs');
@@ -42,7 +42,7 @@
       r.onerror = () => reject(r.error);
     });
   }
-  window.createArogaInbox = ({platform,h,esc,toast,openSheet,closeSheet,heading,icon,onOpen,onSettings,settingsPanel,settingsAction,onWorkspace,onUpgrade}) => {
+  window.createArogaInbox = ({platform,h,esc,toast,openSheet,closeSheet,heading,icon,onOpen,onSettings,settingsPanel,settingsAction,onWorkspace,onUpgrade,getPairingKey,restorePairedPages}) => {
     const native = platform.inboxNative, installed = platform.android || platform.desktop;
     const device = platform.android ? 'phone' : 'pc';
     let db, connection, jobs = [], items = [], older = [], next, usage, root, content, pollTimer, cooldownTimer, paintTimer;
@@ -548,7 +548,7 @@
         headers:{'Content-Type':'application/json'},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
       const data=await response.json().catch(()=>({}));
       if (!response.ok || typeof data.token !== 'string') throw new Error(data.error || 'Could not pair this device.');
-      return {url,token:data.token};
+      return {config:{url,token:data.token},workspaceKey:match[3]};
     }
     function showManualPhoneConnection(using) {
       const box=h('<div class="action-menu inbox-wizard"><h3>Connect your phone with a URL and token</h3><ol class="wizard-instructions"><li>On your phone, open <strong>Inbox → Connect</strong>.</li><li>Choose <strong>Use my Worker URL and token</strong>.</li><li>Enter the address and Inbox token shown here, then tap <strong>Check connection</strong>.</li></ol><label class="field"><span>Worker URL</span><input type="url" readonly></label><label class="field"><span>Inbox token</span><input type="password" readonly autocomplete="off"></label><div class="btns wizard-actions"><button class="btn">Done</button><button class="btn primary">Show token</button></div></div>');
@@ -575,6 +575,7 @@
     async function showPairingCode(trigger=document.getElementById('sheet').firstElementChild) {
       const using=connection;
       if (!using) return;
+      const workspaceKey=getPairingKey?.(using.url);
       const fromSheet=trigger?.closest('#sheetWrap');
       const current=()=>connection===using && trigger?.isConnected && (fromSheet
         ? !fromSheet.matches('.hidden,.closing') : document.getElementById('sheetWrap').classList.contains('hidden'));
@@ -582,9 +583,12 @@
       try {
         const {code} = await api('/pair',{method:'POST',using,signal:AbortSignal.timeout(15000)});
         if (!current()) return;
-        const box = h('<div class="action-menu inbox-wizard"><h3>Connect your phone</h3><p class="menu-note">On your phone, open Aroga and tap <strong>Inbox → Connect → Scan QR code</strong>. Point the camera here, then tap <strong>Pair device</strong> on your phone.</p><canvas class="inbox-pair-qr" role="img" aria-label="One-time Inbox pairing QR code"></canvas><p class="menu-note">The code works once and expires after five minutes.</p><details class="inbox-pair-manual"><summary>Show code for manual entry</summary><label class="field"><span>One-time pairing code</span><textarea rows="2" readonly spellcheck="false"></textarea></label><button class="btn">Copy code</button></details><div class="btns wizard-actions"><button class="btn">Done</button><button class="btn primary">New code</button></div></div>');
+        const box = h('<div class="action-menu inbox-wizard"><h3>Connect your phone</h3><p class="menu-note">On your phone, open <strong>Inbox → Scan QR code</strong> and point the camera here.</p><canvas class="inbox-pair-qr" role="img" aria-label="One-time Inbox pairing QR code"></canvas><p class="menu-note">Keep this code private. The connection code works once and expires after five minutes.</p><details class="inbox-pair-manual"><summary>Show code for manual entry</summary><label class="field"><span>One-time pairing code</span><textarea rows="2" readonly spellcheck="false"></textarea></label><button class="btn">Copy code</button></details><div class="btns wizard-actions"><button class="btn">Done</button><button class="btn primary">New code</button></div></div>');
         const field=box.querySelector('textarea');
-        field.value=new URL(using.url).hostname+'/'+code;
+        field.value=new URL(using.url).hostname+'/'+code+(workspaceKey?'#'+workspaceKey:'');
+        box.querySelector('.menu-note').append(workspaceKey
+          ? ' Your Inbox and synced pages will restore automatically.'
+          : ' This code connects Inbox. Turn on Page sync here to include your pages.');
         const canvas=box.querySelector('canvas');
         try {
           await drawPairingQr(canvas,field.value);
@@ -604,11 +608,11 @@
         openSheet(box);
       } catch (err) {
         if (!current()) return;
-        if (err.status===404) showManualPhoneConnection(using);
+        if (err.status===404 || err.status===405) onUpgrade();
         else report(err);
       }
     }
-    function connect() {
+    function connect(scanNow=false) {
       const {authorization,exchange,requestWith,deploy,tokenTemplate,newDraft} = window.arogaCloudflareSetup;
       const box=h('<div class="action-menu inbox-wizard"><p class="menu-note wizard-step"></p><h3 tabindex="-1"></h3><p class="menu-note wizard-help"></p><div class="wizard-body"></div><p class="menu-note wizard-status" role="status" aria-live="polite"></p><div class="btns wizard-actions"></div></div>');
       const counter=box.querySelector('.wizard-step'), title=box.querySelector('h3');
@@ -669,8 +673,9 @@
       function choose() {
         accountRequest=null;
         if (platform.android) {
-          screen(1,3,'Connect to your computer','On your computer, open Aroga → Settings → Inbox → Connect your phone.');
-          button('Scan QR code',()=>pair(true),true);
+          screen(1,3,'Connect to your computer','On your computer, open Aroga → Inbox → Connect your phone.');
+          counter.textContent='';
+          button('Scan QR code',scan,true);
           body.append(action('Enter a pairing code','link',()=>pair()));
           body.append(action('Use my Worker URL and token','link',manual));
           return;
@@ -729,41 +734,46 @@
           return verify(candidate,3,manual);
         });
       }
-      function pair(startScan=false) {
-        accountRequest=null;
-        screen(2,3,'Pair with your computer',platform.android
-          ? 'Scan the QR code on your computer, or enter the code by hand.'
-          : 'Enter the full code shown on the other device, then select Pair device.',choose);
-        const form=h('<form><label class="field"><span>One-time pairing code</span><input required autocomplete="off" spellcheck="false" maxlength="170"></label></form>');
-        form.append(example('aroga-inbox.your-name.workers.dev/AbC…'));
-        form.append(h('<p class="menu-note">Codes work once and expire after five minutes. If yours expired, choose <strong>New code</strong> on the computer.</p>'));
-        const field=form.querySelector('input');
-        let scanButton;
-        async function scan() {
-          scanButton.disabled=true;
-          note('Opening the camera…');
-          try {
-            const value=await native('inboxScanPairingCode');
-            if (!isOpen() || !form.isConnected) return;
-            if (typeof value !== 'string' || !value) { note(''); return; }
-            if (!PAIRING_CODE.test(value)) throw new Error('That QR code is not an Aroga pairing code. Scan the code shown under Connect your phone.');
-            field.value=value;
-            note('Code scanned. Tap Pair device to connect.');
-          } catch (err) {
-            if (isOpen() && form.isConnected) note(err.message);
-          } finally {
-            scanButton.disabled=false;
-          }
+      async function finishPairing({config,workspaceKey}) {
+        if (!isOpen()) return;
+        screen(1,1,'Connecting your device','Checking your Inbox connection.');
+        counter.textContent='';
+        try {
+          if (!await saveConnection(config,isOpen)) return;
+          const restoring=workspaceKey && await restorePairedPages?.(workspaceKey);
+          closeSheet();
+          if (!root?.isConnected) onOpen();
+          toast(restoring?'Connected. Restoring synced pages…':'Inbox connected');
+        } catch (err) {
+          if (!isOpen()) return;
+          note(err.message);
+          button('Try again',()=>finishPairing({config,workspaceKey}),true);
         }
-        if (platform.android) scanButton=button('Scan QR code',scan,false,body);
-        submitForm(form,'Pair device',async ()=>{
-          note('Checking your pairing code…');
-          const candidate=await redeemPairingCode(field.value.trim());
-          if (!form.isConnected) return;
-          field.value='';
-          await verify(candidate,3);
+      }
+      async function scan() {
+        screen(1,1,'Scan the code','Point your camera at the QR code on your computer.',choose);
+        counter.textContent='';
+        try {
+          const code=await native('inboxScanPairingCode');
+          if (!isOpen()) return;
+          if (!code) return choose();
+          if (!PAIRING_CODE.test(code)) throw new Error('Scan the QR code shown under Connect your phone in Aroga.');
+          note('Connecting…');
+          await finishPairing(await redeemPairingCode(code));
+        } catch (err) {
+          if (!isOpen()) return;
+          choose();
+          note(err.message);
+        }
+      }
+      function pair() {
+        screen(1,1,'Enter the pairing code','Copy the one-time code shown on the other device.',choose);
+        counter.textContent='';
+        const form=h('<form><label class="field"><span>Pairing code</span><input required autocomplete="off" spellcheck="false" maxlength="240"></label></form>');
+        submitForm(form,'Connect',async ()=>{
+          note('Connecting…');
+          await finishPairing(await redeemPairingCode(form.querySelector('input').value.trim()));
         });
-        if (startScan) return scan();
       }
       function authorize(useToken=!bundle.clientId) {
         accountRequest=null;
@@ -858,6 +868,7 @@
       }
       choose();
       openSheet(box);
+      if (scanNow===true) scan();
     }
     function drawSettings() {
       if (!settingsBody?.isConnected) return;
@@ -946,7 +957,17 @@
       sendButton.disabled=!connection;
       refreshButton.disabled=!connection || refreshButton.textContent==='Refreshing…';
       if (!connection) {
-        const button=h('<button class="btn primary">Connect</button>'); button.onclick=connect; content.append(button);
+        const button=h('<button class="btn primary"></button>');
+        button.textContent=platform.android?'Scan QR code':'Connect';
+        button.onclick=()=>connect(platform.android);
+        content.append(button);
+        if(platform.android) {
+          const other=h('<button class="btn">Other ways to connect</button>');
+          other.onclick=()=>connect();
+          const actions=h('<div class="btns"></div>');
+          actions.append(button,other);
+          content.append(actions);
+        }
       }
       if (usage) {
         const meter=h(`<div class="inbox-meter"><label>Storage <strong>${bytes(usage.used)} / ${bytes(usage.cap)}</strong>
@@ -1286,6 +1307,14 @@
         refresh.disabled=true;refresh.textContent='Refreshing…';resumePoll(true);startEvents();
       };
       settings.onclick=onSettings;
+      if(platform.desktop && connection && new URL(connection.url).protocol==='https:') {
+        const phone=h('<button class="btn">Connect your phone</button>');
+        phone.onclick=async ()=>{
+          phone.disabled=true;
+          try { await showPairingCode(phone); } finally { phone.disabled=false; }
+        };
+        settings.before(phone);
+      }
       content=h('<div></div>');
       library=panel('Files and text');
       const clear=h(`<button type="button" class="chip inbox-clear-button">${icon('trash')} <span>Clear Inbox</span></button>`);
