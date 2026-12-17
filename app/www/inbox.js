@@ -45,8 +45,8 @@
   window.createArogaInbox = ({platform,h,esc,toast,openSheet,closeSheet,heading,icon,onOpen,onSettings,settingsPanel,settingsAction,onWorkspace,onUpgrade}) => {
     const native = platform.inboxNative, installed = platform.android || platform.desktop;
     const device = platform.android ? 'phone' : 'pc';
-    let db, connection, jobs = [], items = [], older = [], next, usage, root, content, pollTimer, retryTimer;
-    let fetcher, pollStarted=0, pollCooldown=0, active, delay = 5000, seen, latest = 0, failure = '', generation = 0;
+    let db, connection, jobs = [], items = [], older = [], next, usage, root, content, pollTimer, cooldownTimer, paintTimer;
+    let fetcher, pollStarted=0, pollCooldown=0, delay = 5000, seen, latest = 0, failure = '', generation = 0;
     let acceptCloudflareCallback, settingsBody;
     let eventSocket, eventRetry, heartbeat, waitingForPong, eventDelay=2000, visible=true, refreshAgain=false, checkingVisibility=false,eventUnavailable=false;
     let autoSaves=Promise.resolve();
@@ -202,7 +202,7 @@
         mime:/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(mime) ? mime : 'application/octet-stream',device,status:'queued',sent:0};
       try { await persist(row); }
       catch (err) { if (source) await native('inboxDiscard',{id:source}).catch(console.warn); throw err; }
-      jobs.push(row); redraw(); runQueue();
+      jobs.push(row); paintTransfers(); runQueue();
     }
     function enqueueText(text) {
       const blob = new Blob([text],{type:'text/plain'});
@@ -213,15 +213,30 @@
       await dbOp(true,table=>table.delete(row.id));
       jobs = jobs.filter(job=>job !== row);
       if (row.source) await native('inboxDiscard',{id:row.source}).catch(console.warn);
-      redraw();
+      paintTransfers();
     }
-    async function runQueue() {
-      if (!db || !connection || active || !navigator.onLine || retryTimer) return;
-      const using = connection;
-      const row = jobs.find(job=>job.status === 'queued' && (!job.origin || job.origin === using.url));
-      if (!row) return;
+    const transfers = new Map(), retries = new Map();
+    function paintTransfers() {
+      if (paintTimer) return;
+      paintTimer=setTimeout(()=>{ paintTimer=null; redraw(); },80);
+    }
+    function runQueue() {
+      if (!db || !connection || !navigator.onLine || cooldownTimer) return;
+      // Bound native base64 buffers on mobile, especially for multipart uploads.
+      const slots = platform.android ? 4 : 6;
+      let large = [...transfers.keys()].filter(row=>row.size >= PART).length;
+      for (const row of jobs) {
+        if (transfers.size >= slots) break;
+        if (row.status !== 'queued' || transfers.has(row) || retries.has(row)) continue;
+        if (row.origin && row.origin !== connection.url) continue;
+        if (row.size >= PART && large >= 2) continue;
+        if (row.size >= PART) large++;
+        upload(row,connection).catch(report);
+      }
+    }
+    async function upload(row,using) {
       const controller = new AbortController(), transfer = {row,controller};
-      active = transfer; redraw();
+      transfers.set(row,transfer); paintTransfers();
       const request = (path,method,body) => api(path,{method,body,using,
         signal:AbortSignal.any([controller.signal,AbortSignal.timeout(120000)])});
       try {
@@ -237,28 +252,40 @@
               const body = row.blob ? row.blob.slice(offset,end) :
                 decodePart(await native('inboxRead',{id:row.source,offset,length:end-offset}));
               controller.signal.throwIfAborted();
-              await request(path+'/'+n,'PUT',body);
+              const result = await request(path+'/'+n,'PUT',body);
+              if (result.state === 'ready') session.state = 'ready';
             }
             row.sent = end;
             const progress = content?.querySelector('[data-job="'+id+'"] progress');
             if (progress) progress.value = end;
           }
-          await request(path+'/complete','POST');
+          if (session.state !== 'ready') await request(path+'/complete','POST');
         }
         await removeLocal(row); resumePoll();
       } catch (err) {
         if (!transfer.cancel) {
           if (controller.signal.aborted) row.status = 'paused';
-          else if (err.code==='INBOX_SOURCE' || (err.status && ![408,409,429,503].includes(err.status))) row.status = 'failed';
-          else retryTimer = setTimeout(()=>{ retryTimer=null; runQueue(); },err.status===429?60000:12000);
+          else if (err.code==='INBOX_SOURCE' || (err.status < 500 && ![408,409,429].includes(err.status))) row.status = 'failed';
+          else if (err.status===429) {
+            clearTimeout(cooldownTimer);
+            cooldownTimer=setTimeout(()=>{ cooldownTimer=null; runQueue(); },err.retryMs || 60000);
+          } else {
+            row.attempts=(row.attempts || 0)+1;
+            const delay=Math.min(60000,2000 * 2 ** Math.min(5,row.attempts-1));
+            retries.set(row,setTimeout(()=>{ retries.delete(row); runQueue(); },delay));
+          }
           row.error = controller.signal.aborted ? 'Paused' : err.message;
           await persist(row).catch(report);
         }
-      } finally { active = null; redraw(); runQueue(); }
+      } finally { transfers.delete(row); paintTransfers(); runQueue(); }
     }
     async function cancel(row) {
       if (!await platform.confirm('Cancel this transfer and remove its queued copy?')) return;
-      if (active?.row === row) { active.cancel = true; active.controller.abort(); }
+      if (!jobs.includes(row)) return;
+      clearTimeout(retries.get(row));
+      retries.delete(row);
+      const transfer=transfers.get(row);
+      if (transfer) { transfer.cancel=true; transfer.controller.abort(); }
       row.status = 'paused';
       await persist(row);
       if (connection && (!row.origin || row.origin === connection.url)) {
@@ -869,7 +896,7 @@
           disconnect.disabled=true;
           try {
             if (!await platform.confirm('Disconnect this device from Inbox? Your shared files will stay in Inbox.') || connection!==using) return;
-            await native('inboxDisconnect'); connection=null; generation++; fetcher?.abort(); active?.controller.abort(); stopEvents(); onWorkspace();
+            await native('inboxDisconnect'); connection=null; generation++; fetcher?.abort(); for (const transfer of transfers.values()) transfer.controller.abort(); stopEvents(); onWorkspace();
             clearTimeout(pollTimer); items=[]; older=[]; next=null; usage=null; failure='';
             redraw(); drawSettings();
             settingsBody.querySelector('.settings-row')?.focus({preventScroll:true});
@@ -898,7 +925,7 @@
     }
     async function pick(kind) {
       if (installed) {
-        for (const row of await native('inboxPick',{kind}) || []) await enqueue(row);
+        for (const row of await native('inboxPick',{kind}) || []) await enqueue(row).catch(report);
       } else {
         if (kind==='folder') return toast('Choose folders in the installed app');
         const input=h('<input type="file" multiple>');
@@ -930,7 +957,7 @@
         const queue=panel('Transfers');
         queue.querySelector('.panel-head').append(h(`<span class="panel-count">${jobs.length}</span>`));
         for (const row of jobs) {
-          const transferring=active?.row===row;
+          const transferring=transfers.has(row);
           const el=h(`<div class="inbox-row" data-job="${row.id}"><div class="college-label"><strong>${esc(row.name)}</strong>
             <small>${esc(transferring?'Uploading':row.error || 'Waiting to upload')} · ${bytes(row.size)}</small>
             <progress aria-label="Upload progress" value="${row.sent}" max="${Math.max(1,row.size)}"></progress></div>
@@ -939,9 +966,9 @@
           if (transferring || row.status!=='queued' || row.error) {
             const button=h(`<button class="chip">${transferring?'Pause':'Retry'}</button>`);
             button.onclick=()=> {
-              if (transferring) active?.controller.abort();
+              if (transferring) transfers.get(row)?.controller.abort();
               else {
-                row.status='queued'; row.error=''; clearTimeout(retryTimer); retryTimer=null;
+                row.status='queued'; row.error=''; row.attempts=0; clearTimeout(retries.get(row)); retries.delete(row);
                 persist(row).then(runQueue).catch(report);
               }
             };
@@ -1064,7 +1091,7 @@
       if (!connection?.token) connection=null;
       await platform.onCloudflareCallback(value=>acceptCloudflareCallback?.(value));
       platform.onInboxSource(async ({items,text})=>{
-        try { for (const row of items || []) await enqueue(row); if (text) await enqueueText(text); onOpen(); }
+        try { for (const row of items || []) await enqueue(row).catch(report); if (text) await enqueueText(text); onOpen(); }
         catch (err) { report(err); }
       },report);
       platform.onInboxOpen(onOpen);

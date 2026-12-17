@@ -3002,7 +3002,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyThe
 
 const appUpdates=platform.updates && window.createArogaUpdates(platform.updates,saveNow);
 
-const AROGA_VERSION = '1.10.4';
+const AROGA_VERSION = '1.10.5';
 const SETTINGS_SECTIONS = [
   { id:'appearance', name:'Appearance & sidebar', icon:'appearance', detail:'Theme and shortcuts', group:'workspace', render:renderAppearanceSettings },
   { id:'inbox', name:'Inbox', icon:'archive', detail:'Connection, pairing and downloads', group:'workspace', render:body=>inbox.renderSettings(body) },
