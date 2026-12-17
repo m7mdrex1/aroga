@@ -357,13 +357,19 @@
       observer.observe(box.closest('#sheetWrap'),{attributes:true,attributeFilter:['class']});
       observer.observe(box.parentElement,{childList:true});
 
+      const using=connection;
+      const cachedThumbnail=photo && thumbnails.get(using?.url+'/'+row.id);
+      if(cachedThumbnail) {
+        const image=new Image();
+        image.alt=row.name;
+        image.src=cachedThumbnail;
+        content.append(image);
+      }
+
       async function load() {
         status.textContent='Loading preview…';
         const signal=AbortSignal.any([abort.signal,AbortSignal.timeout(30000)]);
-        const {url}=await api('/items/'+row.id+'/link',{method:'POST',signal});
-        const response=await fetch(url,{cache:'no-store',redirect:'error',signal});
-        if (!response.ok) throw new Error('Could not download preview');
-        const blob=await response.blob();
+        const blob=photo ? await photoBlob(row,using,AbortSignal.timeout(30000)) : await previewBlob(row,using,signal);
         if (!current()) return;
         if (blob.size!==row.size || blob.size>PREVIEW_LIMIT) throw new Error('Invalid preview size');
         if (photo) {
@@ -372,7 +378,7 @@
           image.alt=row.name;
           image.src=objectUrl;
           await image.decode();
-          if (current()) { content.append(image); status.textContent=''; }
+          if (current()) { content.replaceChildren(image); status.textContent=''; }
           return;
         }
         const {getDocument,GlobalWorkerOptions}=await import('./vendor/pdfjs/pdf.min.mjs');
@@ -1137,13 +1143,40 @@
       image.src=src;
       slot.replaceChildren(image);
     }
-    async function makeThumbnail(row,using) {
-      const signal=AbortSignal.timeout(20000);
+    const photoCache=new Map(), photoRequests=new Map();
+    let cachedPhotoBytes=0;
+    async function previewBlob(row,using,signal) {
       const {url}=await api('/items/'+row.id+'/link',{method:'POST',using,signal});
       const response=await fetch(url,{cache:'no-store',redirect:'error',signal});
-      if(!response.ok) throw new Error('Thumbnail unavailable');
+      if(!response.ok) throw new Error('Could not download preview');
       const blob=await response.blob();
-      if(blob.size!==row.size || blob.size>PREVIEW_LIMIT) throw new Error('Invalid thumbnail source');
+      if(blob.size!==row.size || blob.size>PREVIEW_LIMIT) throw new Error('Invalid preview size');
+      return blob;
+    }
+    function photoBlob(row,using,signal) {
+      const key=using?.url+'/'+row.id;
+      const cached=photoCache.get(key);
+      if(cached) {
+        photoCache.delete(key);
+        photoCache.set(key,cached);
+        return cached;
+      }
+      if(photoRequests.has(key)) return photoRequests.get(key);
+      const request=previewBlob(row,using,signal).then(blob=>{
+        photoCache.set(key,blob);
+        cachedPhotoBytes+=blob.size;
+        while(cachedPhotoBytes>PREVIEW_LIMIT || photoCache.size>24) {
+          const oldest=photoCache.keys().next().value;
+          cachedPhotoBytes-=photoCache.get(oldest).size;
+          photoCache.delete(oldest);
+        }
+        return blob;
+      }).finally(()=>photoRequests.delete(key));
+      photoRequests.set(key,request);
+      return request;
+    }
+    async function makeThumbnail(row,using) {
+      const blob=await photoBlob(row,using,AbortSignal.timeout(20000));
       const image=await createImageBitmap(blob.slice(0,blob.size,fileMime(row)));
       try {
         const canvas=document.createElement('canvas');

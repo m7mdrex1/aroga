@@ -79,7 +79,7 @@ dependencies = [
 
 [[package]]
 name = "aroga"
-version = "1.10.8"
+version = "1.10.9"
 dependencies = [
  "base64 0.22.1",
  "chrono",
